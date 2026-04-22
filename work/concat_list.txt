@@ -1,0 +1,5 @@
+file '/home/ubuntu/app/createMemoryMovie/work/clip_0000.mp4'
+file '/home/ubuntu/app/createMemoryMovie/work/clip_0001.mp4'
+file '/home/ubuntu/app/createMemoryMovie/work/clip_0002.mp4'
+file '/home/ubuntu/app/createMemoryMovie/work/clip_0003.mp4'
+file '/home/ubuntu/app/createMemoryMovie/work/clip_0004.mp4'

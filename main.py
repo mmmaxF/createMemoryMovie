@@ -27,6 +27,10 @@ class MemoryMovieGenerator:
     def setup(self):
         """ディレクトリの準備"""
         print("[INFO] ディレクトリを準備中...")
+
+        if not shutil.which("ffmpeg"):
+            raise RuntimeError("FFmpeg is not installed or not found in PATH. Please install it to continue.")
+
         for d in [self.input_dir, self.work_dir, self.output_dir]:
             d.mkdir(parents=True, exist_ok=True)
         

@@ -1,5 +1,12 @@
-work/
-output/
-__pycache__/
-*.mp4
-music/
+# フォルダの中身を無視
+input/*
+output/*
+work/*
+music/*
+
+
+# ただしフォルダは残す
+!input/.gitkeep
+!output/.gitkeep
+!work/.gitkeep
+!music/.gitkeep

@@ -15,12 +15,10 @@ class MemoryMovieGenerator:
         self.output_file = self.output_dir / "memory_movie_final_4k.mp4"
         self.concat_list_path = self.work_dir / "concat_list.txt"
 
-        # 4K出力
         self.width = 3840
         self.height = 2160
         self.fps = 30
 
-        # 落ちにくい高画質設定
         self.crf = "18"
         self.preset = "veryfast"
         self.threads = "2"
@@ -29,6 +27,9 @@ class MemoryMovieGenerator:
         self.video_exts = {".mp4", ".mov", ".m4v"}
 
         self.bgm_path = Path("music/115万キロのフィルム.mp3")
+
+        # 最後のフェード設定
+        self.ending_fade_duration = 2.0
 
     def setup(self):
         print("[INFO] 準備中...")
@@ -56,6 +57,16 @@ class MemoryMovieGenerator:
         files = [f for f in files if not f.name.startswith(".")]
         return sorted(list(set(files)), key=lambda x: x.name)
 
+    def get_video_duration(self, video_path):
+        cmd = [
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            str(video_path),
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        return float(result.stdout.strip())
+
     def build_image_filter(self, duration, style):
         frames = int(duration * self.fps)
 
@@ -80,9 +91,6 @@ class MemoryMovieGenerator:
             x = "iw/2-(iw/zoom/2)"
             y = "ih/2-(ih/zoom/2)"
 
-        # 重要:
-        # 前回の 7680x4320 処理は重すぎるため廃止。
-        # 4Kキャンバスの中で高品質リサイズし、ズーム量を控えめにする。
         return (
             f"split[bg_src][fg_src];"
             f"[bg_src]"
@@ -223,18 +231,34 @@ class MemoryMovieGenerator:
 
         print("[INFO] BGMを追加中...")
 
+        duration = self.get_video_duration(self.merged_file)
+        fade_duration = self.ending_fade_duration
+        fade_start = max(duration - fade_duration, 0)
+
+        vf = f"fade=t=out:st={fade_start}:d={fade_duration}:color=black"
+        af = (
+            f"afade=t=in:st=0:d=1.2,"
+            f"afade=t=out:st={fade_start}:d={fade_duration},"
+            f"volume=0.85"
+        )
+
         cmd = [
             "ffmpeg", "-y",
+            "-threads", self.threads,
             "-i", str(self.merged_file),
             "-stream_loop", "-1",
             "-i", str(self.bgm_path),
             "-shortest",
             "-map", "0:v:0",
             "-map", "1:a:0",
-            "-c:v", "copy",
+            "-vf", vf,
+            "-af", af,
+            "-c:v", "libx264",
+            "-preset", self.preset,
+            "-crf", self.crf,
+            "-pix_fmt", "yuv420p",
             "-c:a", "aac",
             "-b:a", "256k",
-            "-af", "afade=t=in:st=0:d=1.2,volume=0.85",
             "-movflags", "+faststart",
             str(self.output_file),
         ]

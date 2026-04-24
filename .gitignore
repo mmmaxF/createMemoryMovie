@@ -1,13 +1,5 @@
-# Python
+work/
+output/
 __pycache__/
-.venv/
-
-# Project folders
-input/*
-work/*
-output/*
-
-# Specific files
 *.mp4
-!.gitkeep
-.DS_Store
+music/

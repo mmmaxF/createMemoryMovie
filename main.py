@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import os
 import random
 import shutil
 import subprocess
@@ -12,13 +11,19 @@ class MemoryMovieGenerator:
         self.work_dir = Path(work_dir)
         self.output_dir = Path(output_dir)
 
-        self.merged_file = self.output_dir / "memory_movie_raw.mp4"
-        self.output_file = self.output_dir / "memory_movie_final.mp4"
+        self.merged_file = self.output_dir / "memory_movie_raw_4k.mp4"
+        self.output_file = self.output_dir / "memory_movie_final_4k.mp4"
         self.concat_list_path = self.work_dir / "concat_list.txt"
 
-        self.width = 1280
-        self.height = 720
+        # 4K出力
+        self.width = 3840
+        self.height = 2160
         self.fps = 30
+
+        # 落ちにくい高画質設定
+        self.crf = "18"
+        self.preset = "veryfast"
+        self.threads = "2"
 
         self.image_exts = {".jpg", ".jpeg", ".png"}
         self.video_exts = {".mp4", ".mov", ".m4v"}
@@ -38,6 +43,10 @@ class MemoryMovieGenerator:
             if p.is_file():
                 p.unlink()
 
+    def run(self, cmd):
+        print("[CMD]", " ".join(map(str, cmd)))
+        subprocess.run(cmd, check=True)
+
     def get_source_files(self):
         files = []
         for ext in self.image_exts | self.video_exts:
@@ -47,50 +56,52 @@ class MemoryMovieGenerator:
         files = [f for f in files if not f.name.startswith(".")]
         return sorted(list(set(files)), key=lambda x: x.name)
 
-    def run(self, cmd):
-        subprocess.run(cmd, check=True)
-
     def build_image_filter(self, duration, style):
         frames = int(duration * self.fps)
 
         if style == "zoom_in":
-            zoom = "min(zoom+0.0012,1.18)"
+            zoom = "min(zoom+0.00025,1.06)"
             x = "iw/2-(iw/zoom/2)"
             y = "ih/2-(ih/zoom/2)"
         elif style == "zoom_out":
-            zoom = "max(1.18-on/{}*0.18,1.0)".format(frames)
+            zoom = f"max(1.06-on/{frames}*0.06,1.0)"
             x = "iw/2-(iw/zoom/2)"
             y = "ih/2-(ih/zoom/2)"
         elif style == "pan_left":
-            zoom = "1.12"
-            x = "(iw-iw/zoom)*on/{}".format(frames)
+            zoom = "1.04"
+            x = f"(iw-iw/zoom)*on/{frames}"
             y = "ih/2-(ih/zoom/2)"
         elif style == "pan_right":
-            zoom = "1.12"
-            x = "(iw-iw/zoom)*(1-on/{})".format(frames)
+            zoom = "1.04"
+            x = f"(iw-iw/zoom)*(1-on/{frames})"
             y = "ih/2-(ih/zoom/2)"
         else:
-            zoom = "min(zoom+0.001,1.12)"
+            zoom = "1.03"
             x = "iw/2-(iw/zoom/2)"
             y = "ih/2-(ih/zoom/2)"
 
+        # 重要:
+        # 前回の 7680x4320 処理は重すぎるため廃止。
+        # 4Kキャンバスの中で高品質リサイズし、ズーム量を控えめにする。
         return (
             f"split[bg_src][fg_src];"
             f"[bg_src]"
-            f"scale={self.width}:{self.height}:force_original_aspect_ratio=increase,"
+            f"scale={self.width}:{self.height}:force_original_aspect_ratio=increase:flags=lanczos,"
             f"crop={self.width}:{self.height},"
-            f"boxblur=24:12,"
-            f"eq=brightness=-0.06:saturation=1.15"
+            f"boxblur=8:4,"
+            f"eq=brightness=-0.03:saturation=1.06"
             f"[bg];"
             f"[fg_src]"
-            f"scale={self.width*2}:{self.height*2}:force_original_aspect_ratio=decrease,"
-            f"pad={self.width*2}:{self.height*2}:(ow-iw)/2:(oh-ih)/2,"
+            f"scale={self.width}:{self.height}:force_original_aspect_ratio=decrease:flags=lanczos,"
+            f"pad={self.width}:{self.height}:(ow-iw)/2:(oh-ih)/2"
+            f"[fg_base];"
+            f"[fg_base]"
             f"zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:"
             f"s={self.width}x{self.height}:fps={self.fps}"
             f"[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,"
-            f"fade=t=in:st=0:d=0.25,"
-            f"fade=t=out:st={max(duration-0.35, 0.1)}:d=0.35,"
+            f"fade=t=in:st=0:d=0.18,"
+            f"fade=t=out:st={max(duration-0.28, 0.1)}:d=0.28,"
             f"setsar=1,"
             f"format=yuv420p"
         )
@@ -99,18 +110,18 @@ class MemoryMovieGenerator:
         return (
             f"split[bg_src][fg_src];"
             f"[bg_src]"
-            f"scale={self.width}:{self.height}:force_original_aspect_ratio=increase,"
+            f"scale={self.width}:{self.height}:force_original_aspect_ratio=increase:flags=lanczos,"
             f"crop={self.width}:{self.height},"
-            f"boxblur=24:12,"
-            f"eq=brightness=-0.06:saturation=1.12"
+            f"boxblur=8:4,"
+            f"eq=brightness=-0.03:saturation=1.06"
             f"[bg];"
             f"[fg_src]"
-            f"scale={self.width}:{self.height}:force_original_aspect_ratio=decrease,"
+            f"scale={self.width}:{self.height}:force_original_aspect_ratio=decrease:flags=lanczos,"
             f"pad={self.width}:{self.height}:(ow-iw)/2:(oh-ih)/2"
             f"[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,"
-            f"fade=t=in:st=0:d=0.2,"
-            f"fade=t=out:st={max(duration-0.3, 0.1)}:d=0.3,"
+            f"fade=t=in:st=0:d=0.18,"
+            f"fade=t=out:st={max(duration-0.28, 0.1)}:d=0.28,"
             f"setsar=1,"
             f"format=yuv420p"
         )
@@ -127,11 +138,11 @@ class MemoryMovieGenerator:
             is_last = i == len(files) - 1
 
             if ext in self.image_exts:
-                duration = random.choice([2.4, 2.8, 3.2, 3.8])
+                duration = random.choice([2.8, 3.2, 3.6, 4.0])
                 if is_first:
-                    duration = 4.5
+                    duration = 5.0
                 if is_last:
-                    duration = 4.8
+                    duration = 5.2
 
                 style = random.choice(styles)
                 vf = self.build_image_filter(duration, style)
@@ -140,6 +151,7 @@ class MemoryMovieGenerator:
 
                 cmd = [
                     "ffmpeg", "-y",
+                    "-threads", self.threads,
                     "-loop", "1",
                     "-framerate", str(self.fps),
                     "-t", str(duration),
@@ -147,30 +159,33 @@ class MemoryMovieGenerator:
                     "-filter_complex", vf,
                     "-r", str(self.fps),
                     "-c:v", "libx264",
-                    "-preset", "veryfast",
-                    "-crf", "20",
+                    "-preset", self.preset,
+                    "-crf", self.crf,
                     "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart",
                     "-an",
                     str(out),
                 ]
 
             else:
-                duration = random.choice([3.0, 4.0, 5.0, 6.0])
+                duration = random.choice([3.5, 4.5, 5.5])
                 vf = self.build_video_filter(duration)
 
                 print(f"[VIDEO] {src.name} / {duration:.1f}s")
 
                 cmd = [
                     "ffmpeg", "-y",
+                    "-threads", self.threads,
                     "-ss", "0",
                     "-t", str(duration),
                     "-i", str(src),
                     "-filter_complex", vf,
                     "-r", str(self.fps),
                     "-c:v", "libx264",
-                    "-preset", "veryfast",
-                    "-crf", "20",
+                    "-preset", self.preset,
+                    "-crf", self.crf,
                     "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart",
                     "-an",
                     str(out),
                 ]
@@ -193,11 +208,8 @@ class MemoryMovieGenerator:
             "-f", "concat",
             "-safe", "0",
             "-i", str(self.concat_list_path),
-            "-c:v", "libx264",
-            "-preset", "veryfast",
-            "-crf", "20",
-            "-pix_fmt", "yuv420p",
-            "-an",
+            "-c", "copy",
+            "-movflags", "+faststart",
             str(self.merged_file),
         ]
 
@@ -221,8 +233,9 @@ class MemoryMovieGenerator:
             "-map", "1:a:0",
             "-c:v", "copy",
             "-c:a", "aac",
-            "-b:a", "192k",
+            "-b:a", "256k",
             "-af", "afade=t=in:st=0:d=1.2,volume=0.85",
+            "-movflags", "+faststart",
             str(self.output_file),
         ]
 
